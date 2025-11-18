@@ -28,29 +28,22 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
     <style>
-        /* Custom styles for the card container and fonts */
-        :root {
-            --card-color: #ffffff;
-            --text-color: #1f2937;
-        }
-
+        /* CSS Variables are kept for initial styling, but colors are now applied via inline JS styles for capture accuracy */
         body {
             font-family: 'Inter', sans-serif;
             background-color: #f7f7f9;
         }
 
         #card-preview {
-            background-color: var(--card-color);
-            color: var(--text-color);
             transition: all 0.3s ease-in-out;
         }
 
         /* Utility for the custom fonts */
         .font-handlee {
-            font-family: 'Handlee', cursive;
+            font-family: 'Handlee', cursive !important;
         }
         .font-pacifico {
-            font-family: 'Pacifico', cursive;
+            font-family: 'Pacifico', cursive !important;
         }
     </style>
     <script>
@@ -223,11 +216,11 @@
             cardMessage.textContent = messageBody;
             cardSender.textContent = sender;
 
-            // 2. Update Font Style
-            // Reset existing font classes
+            // 2. Update Font Style and apply a high-specificity style to ensure capture
+            // Remove all existing custom font classes from the message element
             cardMessage.classList.remove('font-handlee', 'font-pacifico');
             
-            // Apply new font class
+            // Apply new font class and ensure bold/tracking classes are correct
             if (fontStyle === 'Pacifico') {
                 cardMessage.classList.add('font-pacifico');
                 cardRecipient.classList.remove('font-bold', 'uppercase', 'tracking-wider');
@@ -238,13 +231,15 @@
                  cardRecipient.classList.add('font-bold', 'uppercase', 'tracking-wider');
             }
 
-            // Update message font based on selection (for visual differentiation)
+            // Apply font family directly as inline styles for reliable DOM capture
             cardMessage.style.fontFamily = fontStyle === 'Inter' ? "'Inter', sans-serif" : '';
-            cardOccasion.style.fontFamily = fontStyle === 'Inter' ? "'Pacifico', cursive" : ''; // Keep Pacifico for occasion title
+            // Only apply Pacifico to the occasion header if the main message isn't scripted
+            cardOccasion.style.fontFamily = (fontStyle === 'Inter' || fontStyle === 'Handlee') ? "'Pacifico', cursive" : ''; 
 
-            // 3. Update Colors via CSS Variables
-            document.documentElement.style.setProperty('--card-color', cardBgColor);
-            document.documentElement.style.setProperty('--text-color', cardTextColor);
+            // 3. Update Colors via Inline Styles (CRITICAL FIX for download accuracy)
+            // By setting these directly on the element, we guarantee the libraries see the colors.
+            cardPreview.style.backgroundColor = cardBgColor;
+            cardPreview.style.color = cardTextColor;
         }
 
         /**
@@ -253,24 +248,23 @@
          * @param {string} type - The type of message ('success', 'error', 'info').
          */
         function showStatusMessage(message, type) {
-            statusMessage.innerHTML = `<svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${type === 'success' ? 'M5 13l4 4L19 7' : 'M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z'}"></path></svg><span>${message}</span>`;
+            // Updated SVG based on type
+            const svgPath = type === 'success' ? 'M5 13l4 4L19 7' : 'M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z';
+            statusMessage.innerHTML = `<svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${svgPath}"></path></svg><span>${message}</span>`;
             
-            // Reset classes
+            // Reset and apply type-specific classes
             statusMessage.className = 'w-full sm:w-auto mt-2 sm:mt-0 p-3 rounded-lg flex items-center justify-center transition duration-300';
 
-            // Apply type-specific classes
             if (type === 'success') {
                 statusMessage.classList.add('bg-green-100', 'text-green-800');
             } else if (type === 'error') {
                 statusMessage.classList.add('bg-red-100', 'text-red-800');
-            } else { // info/default
+            } else { 
                 statusMessage.classList.add('bg-blue-100', 'text-blue-800');
             }
             
-            // Show the message
             statusMessage.classList.remove('hidden');
 
-            // Hide status message after a short delay
             setTimeout(() => {
                 statusMessage.classList.add('hidden');
             }, 3000);
@@ -302,16 +296,20 @@ ${sender}`;
             document.execCommand('copy');
             
             // 3. Show status message
-            showStatusMessage('Text copied successfully!', 'success');
+            showStatusMessage('Card text copied successfully!', 'success');
         }
 
         /**
          * Downloads the card preview as a PNG image using dom-to-image.
          */
         function downloadPng() {
-            // Get the cleaned-up filename
+            // Update the card one last time to ensure all styles are inlined before capture
+            updateCard();
+
             const occasion = document.getElementById('occasion').value || 'Greeting';
             const filename = `${occasion.replace(/\s/g, '_')}_Wish_Card.png`;
+            
+            showStatusMessage('Generating PNG...', 'info');
 
             // Use dom-to-image to convert the card element
             domtoimage.toPng(cardPreview)
@@ -325,8 +323,8 @@ ${sender}`;
                     showStatusMessage('PNG download started!', 'success');
                 })
                 .catch(function (error) {
-                    console.error('oops, something went wrong!', error);
-                    showStatusMessage('Failed to generate PNG.', 'error');
+                    console.error('Download PNG Error:', error);
+                    showStatusMessage('Failed to generate PNG. Check console for details.', 'error');
                 });
         }
 
@@ -334,27 +332,34 @@ ${sender}`;
          * Downloads the card preview as a PDF document using html2pdf.
          */
         function downloadPdf() {
+            // Update the card one last time to ensure all styles are inlined before capture
+            updateCard();
+
             const occasion = document.getElementById('occasion').value || 'Greeting';
             const filename = `${occasion.replace(/\s/g, '_')}_Wish_Card.pdf`;
             
+            showStatusMessage('Generating PDF...', 'info');
+
             const options = {
+                // Adjust margins for a centered look on A5
                 margin: 10,
                 filename: filename,
                 image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, logging: false },
+                // Increase scale for better resolution in PDF
+                html2canvas: { scale: 3, logging: false }, 
                 jsPDF: { unit: 'mm', format: 'a5', orientation: 'portrait' }
             };
 
+            // Capture the card element
             const element = cardPreview;
 
-            // Use html2pdf to generate and download the PDF
             html2pdf().from(element).set(options).save()
                 .then(() => {
                     showStatusMessage('PDF download started!', 'success');
                 })
                 .catch((error) => {
-                    console.error('oops, something went wrong with PDF!', error);
-                    showStatusMessage('Failed to generate PDF.', 'error');
+                    console.error('Download PDF Error:', error);
+                    showStatusMessage('Failed to generate PDF. Check console for details.', 'error');
                 });
         }
 
